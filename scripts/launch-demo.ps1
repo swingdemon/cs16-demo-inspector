@@ -63,7 +63,7 @@ function Get-SafeDemoName {
             [void]$sb.Append($ch)
         }
     }
-    $clean = $sb.ToString() -replace '[^A-Za-z0-9._-]', '_'
+    $clean = $sb.ToString() -replace '[^A-Za-z0-9_]', '_'
     $clean = $clean -replace '_+', '_'
     $clean = $clean.Trim('_')
     if ([string]::IsNullOrWhiteSpace($clean)) {
@@ -244,9 +244,15 @@ if (-not [string]::IsNullOrWhiteSpace($cfg["parametros_extra"])) {
 $argsList.Add("+exec")
 $argsList.Add("demo_inspector.cfg")
 
+$AutoDemoCfg = Join-Path $ClientDir "cstrike\_auto_demo.cfg"
+if (Test-Path $AutoDemoCfg) {
+    Remove-Item -Path $AutoDemoCfg -Force -ErrorAction SilentlyContinue
+}
 if (-not [string]::IsNullOrWhiteSpace($RelativeDemoArg)) {
-    $argsList.Add("+viewdemo")
-    $argsList.Add($RelativeDemoArg)
+    # Usar un .cfg temporal evita que GoldSrc corte el nombre de la demo en guiones ('-') o '+'
+    [System.IO.File]::WriteAllText($AutoDemoCfg, "viewdemo `"$RelativeDemoArg`"`r`n", [System.Text.Encoding]::ASCII)
+    $argsList.Add("+exec")
+    $argsList.Add("_auto_demo.cfg")
 }
 
 # 5. Respaldar registro de video de Half-Life (HKCU\Software\Valve\Half-Life\Settings)
@@ -275,6 +281,9 @@ try {
     $proc = Start-Process -FilePath $HlExe -ArgumentList $argsList.ToArray() -WorkingDirectory $ClientDir -PassThru
     $proc.WaitForExit()
 } finally {
+    if (Test-Path $AutoDemoCfg) {
+        Remove-Item -Path $AutoDemoCfg -Force -ErrorAction SilentlyContinue
+    }
     if ($DidBackupReg -and (Test-Path $RegBackupFile)) {
         & reg.exe import $RegBackupFile | Out-Null
         if ($LASTEXITCODE -eq 0) {
