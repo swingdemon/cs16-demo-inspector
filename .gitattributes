@@ -1,0 +1,6 @@
+# Mantener CRLF en scripts y configs de Windows para maxima compatibilidad con cmd.exe y PowerShell 5.1
+*.bat text eol=crlf
+*.ps1 text eol=crlf
+*.cfg text eol=crlf
+*.ini text eol=crlf
+*.md text eol=lf

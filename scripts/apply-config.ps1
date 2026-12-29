@@ -1,0 +1,67 @@
+﻿#Requires -Version 5.1
+<#
+.SYNOPSIS
+    Aplica las configuraciones en español (vdh.cfg y demo_inspector.cfg)
+    al cliente aislado de CS 1.6 sin tocar la instalación principal de Steam.
+#>
+
+[CmdletBinding()]
+param()
+
+$ErrorActionPreference = "Stop"
+
+$RepoRoot = (Resolve-Path (Join-Path $PSScriptRoot "..")).Path
+$ClientDir = Join-Path $RepoRoot "client"
+$ConfigDir = Join-Path $RepoRoot "config"
+
+$CstrikeDir = Join-Path $ClientDir "cstrike"
+$VdhDir = Join-Path $CstrikeDir "plugmod\view_demo_helper"
+$DemosDir = Join-Path $CstrikeDir "demos"
+
+Write-Host "============================================================" -ForegroundColor Cyan
+Write-Host "  CS 1.6 Demo Inspector - Aplicar Configuración en Español" -ForegroundColor Cyan
+Write-Host "============================================================" -ForegroundColor Cyan
+Write-Host ""
+
+if (-not (Test-Path (Join-Path $ClientDir "hl.exe"))) {
+    Write-Host "[ERROR] No se encontró el cliente aislado en:" -ForegroundColor Red
+    Write-Host "        $ClientDir" -ForegroundColor Yellow
+    Write-Host "        Ejecutá primero '1-Instalar.bat'." -ForegroundColor Yellow
+    exit 1
+}
+
+if (-not (Test-Path $VdhDir)) {
+    New-Item -ItemType Directory -Path $VdhDir -Force | Out-Null
+}
+if (-not (Test-Path $DemosDir)) {
+    New-Item -ItemType Directory -Path $DemosDir -Force | Out-Null
+}
+
+# 1. Copiar vdh.cfg (con comentarios y opciones en español)
+$SrcVdhCfg = Join-Path $ConfigDir "vdh.cfg"
+$DstVdhCfg = Join-Path $VdhDir "vdh.cfg"
+if (Test-Path $SrcVdhCfg) {
+    Copy-Item -Path $SrcVdhCfg -Destination $DstVdhCfg -Force
+    Write-Host "[OK] vdh.cfg aplicado en: $DstVdhCfg" -ForegroundColor Green
+} else {
+    Write-Host "[AVISO] No se encontró $SrcVdhCfg" -ForegroundColor Yellow
+}
+
+# 2. Copiar demo_inspector.cfg (alias, controles y machete en español)
+$SrcInspectorCfg = Join-Path $ConfigDir "demo_inspector.cfg"
+$DstInspectorCfg = Join-Path $CstrikeDir "demo_inspector.cfg"
+if (Test-Path $SrcInspectorCfg) {
+    Copy-Item -Path $SrcInspectorCfg -Destination $DstInspectorCfg -Force
+    Write-Host "[OK] demo_inspector.cfg aplicado en: $DstInspectorCfg" -ForegroundColor Green
+} else {
+    Write-Host "[AVISO] No se encontró $SrcInspectorCfg" -ForegroundColor Yellow
+}
+
+# 3. Asegurar steam_appid.txt (10 = Counter-Strike 1.6) sin BOM
+$AppIdFile = Join-Path $ClientDir "steam_appid.txt"
+[System.IO.File]::WriteAllText($AppIdFile, "10", [System.Text.Encoding]::ASCII)
+Write-Host "[OK] steam_appid.txt verificado (AppID 10 - ejecución aislada)." -ForegroundColor Green
+
+Write-Host ""
+Write-Host "Listo. Tus demos y archivos .cdb en 'client\cstrike\demos' no fueron modificados." -ForegroundColor Cyan
+Write-Host "Tu instalación principal de Steam CS 1.6 no fue tocada." -ForegroundColor Green

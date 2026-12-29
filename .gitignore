@@ -1,0 +1,13 @@
+# Cliente descargado por SteamCMD (archivos con copyright de Valve - NUNCA subir a Git)
+client/
+
+# Herramientas descargadas y caches temporales (SteamCMD, innoextract, vdh_setup, backups .reg)
+tools/
+
+# Demos y bases de comentarios locales
+*.dem
+*.cdb
+*.reg
+*.log
+*.zip
+*.exe

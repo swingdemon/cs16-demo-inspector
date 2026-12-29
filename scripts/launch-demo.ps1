@@ -1,0 +1,300 @@
+﻿#Requires -Version 5.1
+<#
+.SYNOPSIS
+    Lanza el cliente aislado de CS 1.6 (steam_legacy + View Demo Helper)
+    en modo seguro (-insecure -nomaster) sin modificar tu configuración principal.
+
+.PARAMETER DemoPath
+    Ruta opcional a un archivo .dem (también podés arrastrar un .dem sobre 2-VerDemo.bat).
+#>
+
+[CmdletBinding()]
+param(
+    [string]$DemoPath = ""
+)
+
+$ErrorActionPreference = "Stop"
+
+$RepoRoot = (Resolve-Path (Join-Path $PSScriptRoot "..")).Path
+$ClientDir = Join-Path $RepoRoot "client"
+$ConfigDir = Join-Path $RepoRoot "config"
+$CacheDir = Join-Path $RepoRoot "tools\cache"
+
+$HlExe = Join-Path $ClientDir "hl.exe"
+$VdhAsi = Join-Path $ClientDir "vdh_loader.asi"
+$DemosDir = Join-Path $ClientDir "cstrike\demos"
+$LauncherIni = Join-Path $ConfigDir "launcher.ini"
+
+function Read-LauncherConfig {
+    $cfg = @{
+        ancho             = "1280"
+        alto              = "720"
+        modo_ventana      = "true"
+        render            = "gl"
+        proteger_registro = "true"
+        parametros_extra  = ""
+    }
+    if (Test-Path $LauncherIni) {
+        foreach ($line in (Get-Content -Path $LauncherIni -Encoding UTF8)) {
+            $trimmed = $line.Trim()
+            if ([string]::IsNullOrWhiteSpace($trimmed) -or $trimmed.StartsWith("#") -or $trimmed.StartsWith(";") -or $trimmed.StartsWith("[")) {
+                continue
+            }
+            $idx = $trimmed.IndexOf("=")
+            if ($idx -gt 0) {
+                $k = $trimmed.Substring(0, $idx).Trim().ToLowerInvariant()
+                $v = $trimmed.Substring($idx + 1).Trim()
+                $cfg[$k] = $v
+            }
+        }
+    }
+    return $cfg
+}
+
+function Get-SafeDemoName {
+    param([string]$OriginalFileName)
+    $base = [System.IO.Path]::GetFileNameWithoutExtension($OriginalFileName)
+    # Reemplazar espacios y caracteres no ASCII/problemáticos para el comando viewdemo de GoldSrc
+    $normalized = $base.Normalize([System.Text.NormalizationForm]::FormD)
+    $sb = New-Object System.Text.StringBuilder
+    foreach ($ch in $normalized.ToCharArray()) {
+        $cat = [System.Globalization.CharUnicodeInfo]::GetUnicodeCategory($ch)
+        if ($cat -ne [System.Globalization.UnicodeCategory]::NonSpacingMark) {
+            [void]$sb.Append($ch)
+        }
+    }
+    $clean = $sb.ToString() -replace '[^A-Za-z0-9._-]', '_'
+    $clean = $clean -replace '_+', '_'
+    $clean = $clean.Trim('_')
+    if ([string]::IsNullOrWhiteSpace($clean)) {
+        $clean = "demo_" + (Get-Date -Format "yyyyMMdd_HHmmss")
+    }
+    return "$clean.dem"
+}
+
+Write-Host "==================================================================" -ForegroundColor Cyan
+Write-Host "  CS 1.6 DEMO INSPECTOR - Lanzador Seguro (-insecure)" -ForegroundColor Cyan
+Write-Host "==================================================================" -ForegroundColor Cyan
+Write-Host ""
+
+# 1. Verificar instalación aislada
+if (-not (Test-Path $HlExe)) {
+    Write-Host "[ERROR] No se encontró el cliente aislado en:" -ForegroundColor Red
+    Write-Host "        $HlExe" -ForegroundColor Yellow
+    Write-Host "        Ejecutá primero '1-Instalar.bat'." -ForegroundColor Yellow
+    exit 1
+}
+
+if (-not (Test-Path $VdhAsi)) {
+    Write-Host "[AVISO] No se encontró 'client\vdh_loader.asi'. View Demo Helper podría no cargarse." -ForegroundColor Yellow
+    Write-Host "        Ejecutá '1-Instalar.bat' para reinstalar VDH." -ForegroundColor Yellow
+}
+
+# Asegurar steam_appid.txt (10) sin BOM para que NO redirija a tu Steam principal
+$AppIdFile = Join-Path $ClientDir "steam_appid.txt"
+[System.IO.File]::WriteAllText($AppIdFile, "10", [System.Text.Encoding]::ASCII)
+
+if (-not (Test-Path $DemosDir)) {
+    New-Item -ItemType Directory -Path $DemosDir -Force | Out-Null
+}
+if (-not (Test-Path $CacheDir)) {
+    New-Item -ItemType Directory -Path $CacheDir -Force | Out-Null
+}
+
+# 2. Comprobaciones de seguridad (otro CS abierto / anticheats / Steam)
+$existingHl = Get-Process -Name "hl" -ErrorAction SilentlyContinue
+if ($existingHl) {
+    Write-Host "[BLOQUEADO] Ya hay un Counter-Strike / Half-Life (hl.exe) abierto." -ForegroundColor Red
+    Write-Host "            Cerrá tu CS 1.6 principal antes de abrir el visor de demos" -ForegroundColor Yellow
+    Write-Host "            para evitar conflictos de configuración o de proceso." -ForegroundColor Yellow
+    exit 1
+}
+
+$antiCheatPatterns = @("wargods", "wcd", "myac", "ucp", "fastcup", "faceitclient", "vgtray", "vgc", "easyanticheat")
+$runningProcs = Get-Process -ErrorAction SilentlyContinue
+$detectedAC = @()
+foreach ($p in $runningProcs) {
+    $pname = $p.ProcessName.ToLowerInvariant()
+    foreach ($pat in $antiCheatPatterns) {
+        if ($pname -like "*$pat*") {
+            $detectedAC += $p.ProcessName
+            break
+        }
+    }
+}
+$detectedAC = $detectedAC | Select-Object -Unique
+
+if ($detectedAC.Count -gt 0) {
+    Write-Host "!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!" -ForegroundColor Red
+    Write-Host "  [ALERTA ANTI-CHEAT] Se detectaron procesos de anticheat activos:" -ForegroundColor Red
+    Write-Host "  $($detectedAC -join ', ')" -ForegroundColor Yellow
+    Write-Host "  View Demo Helper inyecta una DLL de análisis de demos y NO debe" -ForegroundColor White
+    Write-Host "  usarse con WarGods u otros anticheats abiertos." -ForegroundColor White
+    Write-Host "!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!" -ForegroundColor Red
+    Write-Host ""
+    $forceOpen = Read-Host "¿Seguro que querés continuar igual? Se recomienda cerrar el anticheat (s/N)"
+    if ($forceOpen -notin @("s", "S", "si", "SI")) {
+        Write-Host "Lanzamiento cancelado por seguridad." -ForegroundColor Yellow
+        exit 0
+    }
+}
+
+$steamProc = Get-Process -Name "steam" -ErrorAction SilentlyContinue
+if (-not $steamProc) {
+    Write-Host "[AVISO] No se detectó Steam abierto en tu PC." -ForegroundColor Yellow
+    Write-Host "        El cliente oficial steam_legacy necesita que Steam esté abierto" -ForegroundColor Yellow
+    Write-Host "        en segundo plano para validar que tenés CS 1.6." -ForegroundColor Yellow
+    Write-Host "        (Podés abrir Steam ahora y luego apretar Enter para seguir.)" -ForegroundColor Gray
+    Read-Host "        Presioná Enter para continuar o Ctrl+C para cancelar"
+}
+
+# 3. Selección de archivo .dem si no se pasó uno arrastrado
+if ([string]::IsNullOrWhiteSpace($DemoPath)) {
+    try {
+        Add-Type -AssemblyName System.Windows.Forms
+        $dialog = New-Object System.Windows.Forms.OpenFileDialog
+        $dialog.Title = "Seleccioná una demo de CS 1.6 (.dem) para inspeccionar"
+        $dialog.Filter = "Demos de CS 1.6 (*.dem)|*.dem|Todos los archivos (*.*)|*.*"
+        $dialog.InitialDirectory = [Environment]::GetFolderPath("Desktop")
+        $dialog.Multiselect = $false
+        $result = $dialog.ShowDialog()
+        if ($result -eq [System.Windows.Forms.DialogResult]::OK) {
+            $DemoPath = $dialog.FileName
+        }
+    } catch {
+        Write-Host "[INFO] No se pudo abrir el selector gráfico; podés abrir el visor y usar Ctrl+V." -ForegroundColor Gray
+    }
+}
+
+$OriginalDemoFull = ""
+$CopiedDemoFull = ""
+$RelativeDemoArg = ""
+
+if (-not [string]::IsNullOrWhiteSpace($DemoPath)) {
+    if (-not (Test-Path -LiteralPath $DemoPath)) {
+        Write-Host "[ERROR] El archivo de demo no existe: $DemoPath" -ForegroundColor Red
+        exit 1
+    }
+    $OriginalDemoFull = (Resolve-Path -LiteralPath $DemoPath).Path
+    $safeName = Get-SafeDemoName -OriginalFileName ([System.IO.Path]::GetFileName($OriginalDemoFull))
+    $CopiedDemoFull = Join-Path $DemosDir $safeName
+
+    # Copiar .dem si no es exactamente el mismo archivo ya dentro de client\cstrike\demos
+    if ($OriginalDemoFull -ne $CopiedDemoFull) {
+        Copy-Item -LiteralPath $OriginalDemoFull -Destination $CopiedDemoFull -Force
+    }
+
+    # Si existe un archivo de comentarios .cdb junto a la demo original, copiarlo también
+    $origCdb = [System.IO.Path]::ChangeExtension($OriginalDemoFull, ".cdb")
+    $copyCdb = [System.IO.Path]::ChangeExtension($CopiedDemoFull, ".cdb")
+    if ((Test-Path -LiteralPath $origCdb) -and ($origCdb -ne $copyCdb)) {
+        Copy-Item -LiteralPath $origCdb -Destination $copyCdb -Force
+        Write-Host "[OK] Comentarios previos (.cdb) cargados junto con la demo." -ForegroundColor Green
+    }
+
+    $RelativeDemoArg = "demos/$safeName"
+    Write-Host "[OK] Demo preparada: $safeName" -ForegroundColor Green
+} else {
+    Write-Host "[INFO] Abriendo visor sin demo inicial." -ForegroundColor Cyan
+    Write-Host "       Tip: Copiá cualquier archivo .dem en Windows (Ctrl+C) y pegalo" -ForegroundColor White
+    Write-Host "            dentro del juego con Ctrl+V (función de View Demo Helper)." -ForegroundColor White
+}
+
+# 4. Armar parámetros de lanzamiento seguros
+$cfg = Read-LauncherConfig
+$argsList = New-Object System.Collections.Generic.List[string]
+$argsList.Add("-game")
+$argsList.Add("cstrike")
+$argsList.Add("-steam")
+$argsList.Add("-insecure")
+$argsList.Add("-nomaster")
+$argsList.Add("-noforcemparms")
+$argsList.Add("-noforcemaccel")
+$argsList.Add("-console")
+
+switch ($cfg["render"].ToLowerInvariant()) {
+    "d3d"      { $argsList.Add("-d3d") }
+    "software" { $argsList.Add("-soft") }
+    default    { $argsList.Add("-gl") }
+}
+
+if ($cfg["modo_ventana"].ToLowerInvariant() -eq "true") {
+    $argsList.Add("-windowed")
+} else {
+    $argsList.Add("-full")
+}
+
+if ($cfg["ancho"] -match '^\d+$') {
+    $argsList.Add("-w")
+    $argsList.Add($cfg["ancho"])
+}
+if ($cfg["alto"] -match '^\d+$') {
+    $argsList.Add("-h")
+    $argsList.Add($cfg["alto"])
+}
+
+if (-not [string]::IsNullOrWhiteSpace($cfg["parametros_extra"])) {
+    foreach ($token in ($cfg["parametros_extra"] -split '\s+')) {
+        if (-not [string]::IsNullOrWhiteSpace($token)) {
+            $argsList.Add($token)
+        }
+    }
+}
+
+$argsList.Add("+exec")
+$argsList.Add("demo_inspector.cfg")
+
+if (-not [string]::IsNullOrWhiteSpace($RelativeDemoArg)) {
+    $argsList.Add("+viewdemo")
+    $argsList.Add($RelativeDemoArg)
+}
+
+# 5. Respaldar registro de video de Half-Life (HKCU\Software\Valve\Half-Life\Settings)
+$ProtectReg = ($cfg["proteger_registro"].ToLowerInvariant() -eq "true")
+$RegKeyPath = "HKCU\Software\Valve\Half-Life\Settings"
+$RegPsPath = "HKCU:\Software\Valve\Half-Life\Settings"
+$RegBackupFile = Join-Path $CacheDir "hl_settings_backup.reg"
+$DidBackupReg = $false
+
+if ($ProtectReg -and (Test-Path $RegPsPath)) {
+    & reg.exe export $RegKeyPath $RegBackupFile /y | Out-Null
+    if (($LASTEXITCODE -eq 0) -and (Test-Path $RegBackupFile) -and ((Get-Item $RegBackupFile).Length -gt 0)) {
+        $DidBackupReg = $true
+        Write-Host "[OK] Respaldo de configuración de video de tu Steam guardado." -ForegroundColor Green
+    }
+}
+
+# 6. Lanzar CS 1.6 aislado y esperar cierre para restaurar registro y sincronizar comentarios
+Write-Host ""
+Write-Host "Iniciando visor aislado de CS 1.6 (-insecure -nomaster)..." -ForegroundColor Cyan
+Write-Host "Atajos rápidos: F1 = Ayuda VDH | Espacio = Pausa | 1-4 = Saltar segs | Shift+0..9 = Capas" -ForegroundColor Yellow
+Write-Host "No cierres esta ventana hasta salir del juego (restaura tu config de video y comentarios)." -ForegroundColor Gray
+Write-Host ""
+
+try {
+    $proc = Start-Process -FilePath $HlExe -ArgumentList $argsList.ToArray() -WorkingDirectory $ClientDir -PassThru
+    $proc.WaitForExit()
+} finally {
+    if ($DidBackupReg -and (Test-Path $RegBackupFile)) {
+        & reg.exe import $RegBackupFile | Out-Null
+        if ($LASTEXITCODE -eq 0) {
+            Write-Host "[OK] Configuración de video original de tu Steam restaurada." -ForegroundColor Green
+            Remove-Item -Path $RegBackupFile -Force -ErrorAction SilentlyContinue
+        } else {
+            Write-Host "[AVISO] No se pudo restaurar el respaldo del registro automáticamente." -ForegroundColor Yellow
+            Write-Host "        Podés importarlo manualmente desde: $RegBackupFile" -ForegroundColor Yellow
+        }
+    }
+
+    # Sincronizar comentarios (.cdb y .txt) de vuelta junto a la demo original
+    if (-not [string]::IsNullOrWhiteSpace($OriginalDemoFull) -and -not [string]::IsNullOrWhiteSpace($CopiedDemoFull) -and ($OriginalDemoFull -ne $CopiedDemoFull)) {
+        foreach ($ext in @(".cdb", ".txt")) {
+            $srcMeta = [System.IO.Path]::ChangeExtension($CopiedDemoFull, $ext)
+            $dstMeta = [System.IO.Path]::ChangeExtension($OriginalDemoFull, $ext)
+            if (Test-Path -LiteralPath $srcMeta) {
+                Copy-Item -LiteralPath $srcMeta -Destination $dstMeta -Force
+                Write-Host "[OK] Archivo de comentarios guardado junto a tu demo: $dstMeta" -ForegroundColor Green
+            }
+        }
+    }
+}
