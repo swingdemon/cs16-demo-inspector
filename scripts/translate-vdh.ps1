@@ -103,10 +103,10 @@ function Invoke-BinaryPatch {
 
         $newBytes = $ascii.GetBytes($newStr)
         if ($newBytes.Length -gt $oldLen) {
-            throw "$Label: texto demasiado largo en offset 0x$($off.ToString('X')): $($newBytes.Length) > $oldLen"
+            throw "${Label}: texto demasiado largo en offset 0x$($off.ToString('X')): $($newBytes.Length) > $oldLen"
         }
         if ($bytes[$off + $oldLen] -ne 0) {
-            throw "$Label: terminador nulo faltante en offset 0x$($off.ToString('X'))"
+            throw "${Label}: terminador nulo faltante en offset 0x$($off.ToString('X'))"
         }
 
         for ($i = 0; $i -lt $oldLen; $i++) {
@@ -119,10 +119,10 @@ function Invoke-BinaryPatch {
 
         if ($immOff -ge 0) {
             if (($bytes[$immOff - 1] -ne 0x6A) -or ($bytes[$immOff] -ne $oldLen) -or ($bytes[$immOff + 1] -ne 0x68)) {
-                throw "$Label: instruccion push imm8 inesperada en offset 0x$($immOff.ToString('X'))"
+                throw "${Label}: instruccion push imm8 inesperada en offset 0x$($immOff.ToString('X'))"
             }
             if ($newBytes.Length -gt 127) {
-                throw "$Label: largo excede imm8 en offset 0x$($immOff.ToString('X'))"
+                throw "${Label}: largo excede imm8 en offset 0x$($immOff.ToString('X'))"
             }
             $bytes[$immOff] = [byte]$newBytes.Length
         }
@@ -134,7 +134,7 @@ function Invoke-BinaryPatch {
 
     if ($newHash -ne $ExpectedPatchedSha256) {
         Remove-Item -Path $tmpPath -Force -ErrorAction SilentlyContinue
-        throw "$Label: verificación de hash fallida tras parchear (obtenido: $newHash, esperado: $ExpectedPatchedSha256)."
+        throw "${Label}: verificación de hash fallida tras parchear (obtenido: $newHash, esperado: $ExpectedPatchedSha256)."
     }
 
     Move-Item -Path $tmpPath -Destination $TargetPath -Force
