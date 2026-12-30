@@ -35,7 +35,7 @@ Kit portable para admins de Counter-Strike 1.6 que permite **revisar demos (`.de
 3. Cuando te pida tu **usuario de Steam** (el nombre de inicio de sesión, no tu nick), ingresalo:
    - Tu contraseña y código **Steam Guard** (o confirmación en la app móvil) se escriben **directamente en SteamCMD de Valve**; el script nunca los lee ni los guarda.
    - *Nota:* Al loguear en SteamCMD, tu Steam de escritorio puede desconectarse momentáneamente; cuando termine la instalación solo volvés a conectar Steam.
-4. El instalador descarga `steam_legacy`, extrae `View Demo Helper` v1.3.0 dentro de `client\`, verifica si falta Visual C++ Redistributable (x86) y aplica la configuración en español.
+4. El instalador descarga `steam_legacy`, extrae `View Demo Helper` v1.3.0 dentro de `client\`, verifica si falta Visual C++ Redistributable (x86), traduce automáticamente al español la interfaz de VDH (panel `Ctrl+Tab`, ayuda `F1` y mensajes de consola, guardando backup `view_demo_helper.dll.orig`) y aplica la configuración en español.
 
 ---
 

@@ -64,6 +64,17 @@ if (Test-Path $SrcInspectorCfg) {
 # 3. Asegurar steam_appid.txt (10 = Counter-Strike 1.6) sin BOM
 $AppIdFile = Join-Path $ClientDir "steam_appid.txt"
 [System.IO.File]::WriteAllText($AppIdFile, "10", [System.Text.Encoding]::ASCII)
+
+# 4. Traducir interfaz de View Demo Helper v1.3.0 al español (reversible y verificada por SHA-256)
+$TranslateScript = Join-Path $PSScriptRoot "translate-vdh.ps1"
+if (Test-Path $TranslateScript) {
+    if ($Quiet) {
+        & $TranslateScript -Quiet
+    } else {
+        & $TranslateScript
+    }
+}
+
 if (-not $Quiet) {
     Write-Host "[OK] steam_appid.txt verificado (AppID 10 - ejecución aislada)." -ForegroundColor Green
     Write-Host ""
