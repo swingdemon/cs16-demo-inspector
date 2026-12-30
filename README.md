@@ -105,6 +105,7 @@ Podés ver este mismo resumen dentro del juego escribiendo **`ayuda_vdh`** en la
 | `recursos_auto` | Alterna reemplazo automático de modelos faltantes ON/OFF |
 | `descarga_recursos` | Alterna descarga automática de recursos FastDL ON/OFF |
 | `interp_auto` | Alterna ajuste automático de `ex_interp` ON/OFF |
+| `voz` | Silencia o activa el chat de voz en demos (útil en servidores ReHLDS/Revoice) |
 | `comment new "texto"` | Crea una marca en el tiempo y velocidad actuales |
 | `comment lst` | Lista todas las marcas guardadas en la demo |
 | `comment goto N` | Salta directo a la marca número `N` |
@@ -117,8 +118,8 @@ Para una guía paso a paso sobre qué indicadores revisar al evaluar sospechosos
 
 ## Personalización
 
-- **Resolución y modo ventana:** Editá [`config/launcher.ini`](config/launcher.ini) (`ancho`, `alto`, `modo_ventana`, `proteger_registro`).
-- **Opciones de VDH / FastDL del servidor:** Editá [`config/vdh.cfg`](config/vdh.cfg) (por ejemplo para agregar `vdh_add_downloadurl` con el FastDL de tu servidor). **`2-VerDemo.bat` aplica tus cambios automáticamente** cada vez que abrís una demo.
+- **Resolución, ventana sin bordes y voz:** Editá [`config/launcher.ini`](config/launcher.ini) (`ancho`, `alto`, `modo_ventana`, `sin_bordes`, `nofbo`, `nomsaa`, `silenciar_voz`, `proteger_registro`).
+- **Opciones de VDH / FastDL del servidor:** Creá un archivo local `config/vdh.user.cfg` (ignorado por Git para que no se pierda al actualizar) con tu `vdh_add_downloadurl` o `vdh_replace_resource`, o editá [`config/vdh.cfg`](config/vdh.cfg). **`2-VerDemo.bat` aplica tus cambios automáticamente** cada vez que abrís una demo.
 
 ---
 

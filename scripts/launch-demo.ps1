@@ -30,7 +30,11 @@ function Read-LauncherConfig {
         ancho             = "1280"
         alto              = "720"
         modo_ventana      = "true"
+        sin_bordes        = "false"
         render            = "gl"
+        nofbo             = "false"
+        nomsaa            = "false"
+        silenciar_voz     = "false"
         proteger_registro = "true"
         parametros_extra  = ""
     }
@@ -107,26 +111,44 @@ if ($existingHl) {
     exit 1
 }
 
-$antiCheatPatterns = @("wargods", "wcd", "myac", "ucp", "fastcup", "faceitclient", "vgtray", "vgc", "easyanticheat")
+$criticalAcPatterns = @("wargods", "wcd", "myac", "ucp", "fastcup", "faceitclient")
+$infoAcPatterns = @("vgtray", "vgc", "easyanticheat")
 $runningProcs = Get-Process -ErrorAction SilentlyContinue
-$detectedAC = @()
+$detectedCriticalAC = @()
+$detectedInfoAC = @()
 foreach ($p in $runningProcs) {
     $pname = $p.ProcessName.ToLowerInvariant()
-    foreach ($pat in $antiCheatPatterns) {
+    $matched = $false
+    foreach ($pat in $criticalAcPatterns) {
         if ($pname -like "*$pat*") {
-            $detectedAC += $p.ProcessName
+            $detectedCriticalAC += $p.ProcessName
+            $matched = $true
             break
         }
     }
+    if (-not $matched) {
+        foreach ($pat in $infoAcPatterns) {
+            if ($pname -like "*$pat*") {
+                $detectedInfoAC += $p.ProcessName
+                break
+            }
+        }
+    }
 }
-$detectedAC = $detectedAC | Select-Object -Unique
+$detectedCriticalAC = $detectedCriticalAC | Select-Object -Unique
+$detectedInfoAC = $detectedInfoAC | Select-Object -Unique
 
-if ($detectedAC.Count -gt 0) {
+if ($detectedInfoAC.Count -gt 0) {
+    Write-Host "[INFO] Anticheats de arranque detectados en segundo plano: $($detectedInfoAC -join ', ')" -ForegroundColor DarkYellow
+    Write-Host "       (Solo aviso informativo; no bloquea el visor de CS 1.6.)" -ForegroundColor DarkGray
+}
+
+if ($detectedCriticalAC.Count -gt 0) {
     Write-Host "!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!" -ForegroundColor Red
     Write-Host "  [ALERTA ANTI-CHEAT] Se detectaron procesos de anticheat activos:" -ForegroundColor Red
-    Write-Host "  $($detectedAC -join ', ')" -ForegroundColor Yellow
+    Write-Host "  $($detectedCriticalAC -join ', ')" -ForegroundColor Yellow
     Write-Host "  View Demo Helper inyecta una DLL de análisis de demos y NO debe" -ForegroundColor White
-    Write-Host "  usarse con WarGods u otros anticheats abiertos." -ForegroundColor White
+    Write-Host "  usarse con WarGods u otros anticheats de CS abiertos." -ForegroundColor White
     Write-Host "!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!" -ForegroundColor Red
     Write-Host ""
     $forceOpen = Read-Host "¿Seguro que querés continuar igual? Se recomienda cerrar el anticheat (s/N)"
@@ -141,7 +163,15 @@ if (-not $steamProc) {
     Write-Host "[AVISO] No se detectó Steam abierto en tu PC." -ForegroundColor Yellow
     Write-Host "        El cliente oficial steam_legacy necesita que Steam esté abierto" -ForegroundColor Yellow
     Write-Host "        en segundo plano para validar que tenés CS 1.6." -ForegroundColor Yellow
-    Write-Host "        (Podés abrir Steam ahora y luego apretar Enter para seguir.)" -ForegroundColor Gray
+    $openSteam = Read-Host "        ¿Querés abrir Steam ahora automáticamente? (S/n)"
+    if ($openSteam -notin @("n", "N", "no", "NO")) {
+        try {
+            Start-Process "steam://open/main"
+            Write-Host "        Esperando a que Steam inicie (presioná Enter cuando ya esté conectado)..." -ForegroundColor Cyan
+        } catch {
+            Write-Host "        Abrí Steam manualmente y presioná Enter para seguir." -ForegroundColor Yellow
+        }
+    }
     Read-Host "        Presioná Enter para continuar o Ctrl+C para cancelar"
 }
 
@@ -165,6 +195,7 @@ if ([string]::IsNullOrWhiteSpace($DemoPath)) {
 
 $OriginalDemoFull = ""
 $CopiedDemoFull = ""
+$IsTemporaryCopy = $false
 $RelativeDemoArg = ""
 
 if (-not [string]::IsNullOrWhiteSpace($DemoPath)) {
@@ -177,16 +208,25 @@ if (-not [string]::IsNullOrWhiteSpace($DemoPath)) {
     $CopiedDemoFull = Join-Path $DemosDir $safeName
 
     # Copiar .dem si no es exactamente el mismo archivo ya dentro de client\cstrike\demos
-    if ($OriginalDemoFull -ne $CopiedDemoFull) {
+    if (-not $OriginalDemoFull.Equals($CopiedDemoFull, [System.StringComparison]::OrdinalIgnoreCase)) {
+        $IsTemporaryCopy = $true
         Copy-Item -LiteralPath $OriginalDemoFull -Destination $CopiedDemoFull -Force
-    }
 
-    # Si existe un archivo de comentarios .cdb junto a la demo original, copiarlo también
-    $origCdb = [System.IO.Path]::ChangeExtension($OriginalDemoFull, ".cdb")
-    $copyCdb = [System.IO.Path]::ChangeExtension($CopiedDemoFull, ".cdb")
-    if ((Test-Path -LiteralPath $origCdb) -and ($origCdb -ne $copyCdb)) {
-        Copy-Item -LiteralPath $origCdb -Destination $copyCdb -Force
-        Write-Host "[OK] Comentarios previos (.cdb) cargados junto con la demo." -ForegroundColor Green
+        # Limpiar cualquier .cdb/.txt viejo con el mismo nombre para evitar mezcla de comentarios
+        foreach ($staleExt in @(".cdb", ".txt")) {
+            $staleMeta = [System.IO.Path]::ChangeExtension($CopiedDemoFull, $staleExt)
+            if (Test-Path -LiteralPath $staleMeta) {
+                Remove-Item -LiteralPath $staleMeta -Force -ErrorAction SilentlyContinue
+            }
+        }
+
+        # Si existe un archivo de comentarios .cdb junto a la demo original, copiarlo también
+        $origCdb = [System.IO.Path]::ChangeExtension($OriginalDemoFull, ".cdb")
+        $copyCdb = [System.IO.Path]::ChangeExtension($CopiedDemoFull, ".cdb")
+        if (Test-Path -LiteralPath $origCdb) {
+            Copy-Item -LiteralPath $origCdb -Destination $copyCdb -Force
+            Write-Host "[OK] Comentarios previos (.cdb) cargados junto con la demo." -ForegroundColor Green
+        }
     }
 
     $RelativeDemoArg = "demos/$safeName"
@@ -217,8 +257,18 @@ switch ($cfg["render"].ToLowerInvariant()) {
 
 if ($cfg["modo_ventana"].ToLowerInvariant() -eq "true") {
     $argsList.Add("-windowed")
+    if ($cfg["sin_bordes"].ToLowerInvariant() -eq "true") {
+        $argsList.Add("-noborder")
+    }
 } else {
     $argsList.Add("-full")
+}
+
+if ($cfg["nofbo"].ToLowerInvariant() -eq "true") {
+    $argsList.Add("-nofbo")
+}
+if ($cfg["nomsaa"].ToLowerInvariant() -eq "true") {
+    $argsList.Add("-nomsaa")
 }
 
 if ($cfg["ancho"] -match '^\d+$') {
@@ -241,6 +291,11 @@ if (-not [string]::IsNullOrWhiteSpace($cfg["parametros_extra"])) {
 $argsList.Add("+exec")
 $argsList.Add("demo_inspector.cfg")
 
+if ($cfg["silenciar_voz"].ToLowerInvariant() -eq "true") {
+    $argsList.Add("+voice_enable")
+    $argsList.Add("0")
+}
+
 $AutoDemoCfg = Join-Path $ClientDir "cstrike\_auto_demo.cfg"
 if (Test-Path $AutoDemoCfg) {
     Remove-Item -Path $AutoDemoCfg -Force -ErrorAction SilentlyContinue
@@ -253,21 +308,34 @@ if (-not [string]::IsNullOrWhiteSpace($RelativeDemoArg)) {
 }
 
 # 5. Respaldar registro de video de Half-Life (HKCU\Software\Valve\Half-Life\Settings)
+#    Si quedó un backup sin restaurar de una sesión anterior cerrada con la X o un crash,
+#    lo restauramos primero para NO pisar nunca la configuración original de Steam.
 $ProtectReg = ($cfg["proteger_registro"].ToLowerInvariant() -eq "true")
 $RegKeyPath = "HKCU\Software\Valve\Half-Life\Settings"
 $RegPsPath = "HKCU:\Software\Valve\Half-Life\Settings"
 $RegBackupFile = Join-Path $CacheDir "hl_settings_backup.reg"
 $DidBackupReg = $false
 
-if ($ProtectReg -and (Test-Path $RegPsPath)) {
-    & reg.exe export $RegKeyPath $RegBackupFile /y | Out-Null
-    if (($LASTEXITCODE -eq 0) -and (Test-Path $RegBackupFile) -and ((Get-Item $RegBackupFile).Length -gt 0)) {
-        $DidBackupReg = $true
-        Write-Host "[OK] Respaldo de configuración de video de tu Steam guardado." -ForegroundColor Green
+if ($ProtectReg) {
+    if ((Test-Path $RegBackupFile) -and ((Get-Item $RegBackupFile).Length -gt 0)) {
+        Write-Host "[AVISO] Se detectó un respaldo de registro sin restaurar de una sesión anterior." -ForegroundColor Yellow
+        & reg.exe import $RegBackupFile | Out-Null
+        if ($LASTEXITCODE -eq 0) {
+            Write-Host "[OK] Configuración de video original de Steam recuperada automáticamente." -ForegroundColor Green
+            Remove-Item -Path $RegBackupFile -Force -ErrorAction SilentlyContinue
+        }
+    }
+
+    if (Test-Path $RegPsPath) {
+        & reg.exe export $RegKeyPath $RegBackupFile /y | Out-Null
+        if (($LASTEXITCODE -eq 0) -and (Test-Path $RegBackupFile) -and ((Get-Item $RegBackupFile).Length -gt 0)) {
+            $DidBackupReg = $true
+            Write-Host "[OK] Respaldo de configuración de video de tu Steam guardado." -ForegroundColor Green
+        }
     }
 }
 
-# 6. Lanzar CS 1.6 aislado y esperar cierre para restaurar registro y sincronizar comentarios
+# 6. Lanzar CS 1.6 aislado y esperar cierre para restaurar registro, sincronizar comentarios y limpiar
 Write-Host ""
 Write-Host "Iniciando visor aislado de CS 1.6 (-insecure -nomaster)..." -ForegroundColor Cyan
 Write-Host "Atajos rápidos: F1 = Ayuda VDH | Espacio = Pausa | 1-4 = Saltar segs | Shift+0..9 = Capas" -ForegroundColor Yellow
@@ -292,15 +360,19 @@ try {
         }
     }
 
-    # Sincronizar comentarios (.cdb y .txt) de vuelta junto a la demo original
-    if (-not [string]::IsNullOrWhiteSpace($OriginalDemoFull) -and -not [string]::IsNullOrWhiteSpace($CopiedDemoFull) -and ($OriginalDemoFull -ne $CopiedDemoFull)) {
+    # Sincronizar comentarios (.cdb y .txt) de vuelta junto a la demo original y limpiar copia temporal
+    if ($IsTemporaryCopy -and -not [string]::IsNullOrWhiteSpace($OriginalDemoFull) -and -not [string]::IsNullOrWhiteSpace($CopiedDemoFull)) {
         foreach ($ext in @(".cdb", ".txt")) {
             $srcMeta = [System.IO.Path]::ChangeExtension($CopiedDemoFull, $ext)
             $dstMeta = [System.IO.Path]::ChangeExtension($OriginalDemoFull, $ext)
             if (Test-Path -LiteralPath $srcMeta) {
                 Copy-Item -LiteralPath $srcMeta -Destination $dstMeta -Force
                 Write-Host "[OK] Archivo de comentarios guardado junto a tu demo: $dstMeta" -ForegroundColor Green
+                Remove-Item -LiteralPath $srcMeta -Force -ErrorAction SilentlyContinue
             }
+        }
+        if (Test-Path -LiteralPath $CopiedDemoFull) {
+            Remove-Item -LiteralPath $CopiedDemoFull -Force -ErrorAction SilentlyContinue
         }
     }
 }
