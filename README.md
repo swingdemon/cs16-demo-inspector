@@ -104,6 +104,7 @@ Podés ver este mismo resumen dentro del juego escribiendo **`ayuda_vdh`** en la
 | `hud_vdh` | Alterna mensajes HUD/DHUD del servidor ON/OFF |
 | `recursos_auto` | Alterna reemplazo automático de modelos faltantes ON/OFF |
 | `descarga_recursos` | Alterna descarga automática de recursos FastDL ON/OFF |
+| `interp_auto` | Alterna ajuste automático de `ex_interp` ON/OFF |
 | `comment new "texto"` | Crea una marca en el tiempo y velocidad actuales |
 | `comment lst` | Lista todas las marcas guardadas en la demo |
 | `comment goto N` | Salta directo a la marca número `N` |

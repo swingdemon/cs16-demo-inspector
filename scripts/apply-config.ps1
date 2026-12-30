@@ -65,7 +65,15 @@ if (Test-Path $SrcInspectorCfg) {
 $AppIdFile = Join-Path $ClientDir "steam_appid.txt"
 [System.IO.File]::WriteAllText($AppIdFile, "10", [System.Text.Encoding]::ASCII)
 
-# 4. Traducir interfaz de View Demo Helper v1.3.0 al español (reversible y verificada por SHA-256)
+# 4. Limpiar archivos de documentacion en ruso sin uso dentro de client\
+foreach ($ruDoc in @("README.txt", "CHANGELOG.txt")) {
+    $ruPath = Join-Path $VdhDir $ruDoc
+    if (Test-Path $ruPath) {
+        Remove-Item -Path $ruPath -Force -ErrorAction SilentlyContinue
+    }
+}
+
+# 5. Traducir 100% de View Demo Helper v1.3.0 al español (reversible y verificada por SHA-256)
 $TranslateScript = Join-Path $PSScriptRoot "translate-vdh.ps1"
 if (Test-Path $TranslateScript) {
     if ($Quiet) {

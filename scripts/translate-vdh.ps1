@@ -1,17 +1,17 @@
 ﻿#Requires -Version 5.1
 <#
 .SYNOPSIS
-    Traduce al español la interfaz de View Demo Helper v1.3.0
-    (panel Ctrl+Tab, ventana de ayuda F1, banner inicial y mensajes de comment)
-    de forma segura y 100% reversible.
+    Traduce al español el 100% de View Demo Helper v1.3.0
+    (panel Ctrl+Tab, ventana de ayuda F1, mensajes de consola y carteles de Windows
+    tanto de view_demo_helper.dll como de vdh_loader.asi) de forma segura y reversible.
 
 .DESCRIPTION
-    - Verifica el hash SHA-256 exacto de view_demo_helper.dll v1.3.0 antes de tocar nada.
-    - Guarda una copia intacta en view_demo_helper.dll.orig.
-    - Parchea en el lugar solo textos (siempre de menor o igual largo en bytes) y
-      los 13 bytes de longitud inmediata (push imm8) verificados en el binario.
-    - Verifica el hash SHA-256 resultante antes de reemplazar la DLL.
-    - Usá -Restore para volver a la DLL original en ruso cuando quieras.
+    - Verifica el hash SHA-256 exacto de los binarios originales de v1.3.0.
+    - Guarda copias intactas (*.orig) y permite re-parchear desde ellas al actualizar.
+    - Parchea en el lugar solo textos (siempre <= largo original en bytes) y los
+      13 bytes de longitud inmediata (push imm8) verificados en el binario.
+    - Verifica el hash SHA-256 resultante antes de reemplazar cada binario.
+    - Usá -Restore para restaurar ambos binarios originales cuando quieras.
 #>
 
 [CmdletBinding()]
@@ -23,57 +23,128 @@ param(
 $ErrorActionPreference = "Stop"
 
 $RepoRoot = (Resolve-Path (Join-Path $PSScriptRoot "..")).Path
-$VdhDir = Join-Path $RepoRoot "client\cstrike\plugmod\view_demo_helper"
-$DllPath = Join-Path $VdhDir "view_demo_helper.dll"
-$OrigBackupPath = Join-Path $VdhDir "view_demo_helper.dll.orig"
+$ClientDir = Join-Path $RepoRoot "client"
+$VdhDir = Join-Path $ClientDir "cstrike\plugmod\view_demo_helper"
 
-$OriginalSha256 = "5C9C13146F01165899E5FBA8552DFCAFDEE334B015FFADB7117E3FC8672E0299"
-$PatchedSha256  = "E897E08E3568CDEFB9CC67F6917452634A6D95443524233FD7DBA37E90C0E412"
+$DllPath = Join-Path $VdhDir "view_demo_helper.dll"
+$AsiPath = Join-Path $ClientDir "vdh_loader.asi"
+
+$DllOrigSha256    = "5C9C13146F01165899E5FBA8552DFCAFDEE334B015FFADB7117E3FC8672E0299"
+$DllPatchedSha256 = "0FA0ADE701575FDEF48A8965E44E65A0E3FF1860A8C964DBD4218302A35D3C98"
+
+$AsiOrigSha256    = "83BD173CE41261944DB9C3388E8870CF262A5B55CF31A8C233007A2349243AF3"
+$AsiPatchedSha256 = "84DA59999D903C0B7A41E6B130C025416B4FC6F8B4A9FF62F693B995E0284F44"
 
 function Get-Sha256Upper {
     param([string]$Path)
     return (Get-FileHash -Path $Path -Algorithm SHA256).Hash.ToUpperInvariant()
 }
 
-if ($Restore) {
-    if (-not (Test-Path $OrigBackupPath)) {
-        Write-Host "[AVISO] No existe copia de respaldo en: $OrigBackupPath" -ForegroundColor Yellow
-        exit 0
-    }
-    Copy-Item -Path $OrigBackupPath -Destination $DllPath -Force
-    Write-Host "[OK] view_demo_helper.dll restaurada a su versión original." -ForegroundColor Green
-    exit 0
-}
+function Invoke-BinaryPatch {
+    param(
+        [string]$TargetPath,
+        [string]$ExpectedOrigSha256,
+        [string]$ExpectedPatchedSha256,
+        [object[]]$Patches,
+        [string]$Label
+    )
 
-if (-not (Test-Path $DllPath)) {
+    $origBackup = "$TargetPath.orig"
+
+    if ($Restore) {
+        if (Test-Path $origBackup) {
+            Copy-Item -Path $origBackup -Destination $TargetPath -Force
+            Write-Host "[OK] $Label restaurado a su versión original." -ForegroundColor Green
+        } else {
+            Write-Host "[AVISO] No existe respaldo para $Label ($origBackup)." -ForegroundColor Yellow
+        }
+        return
+    }
+
+    if (-not (Test-Path $TargetPath)) {
+        if (-not $Quiet) {
+            Write-Host "[AVISO] No se encontró $TargetPath; se omite traducción de $Label." -ForegroundColor Yellow
+        }
+        return
+    }
+
+    $currentHash = Get-Sha256Upper -Path $TargetPath
+    if ($currentHash -eq $ExpectedPatchedSha256) {
+        if (-not $Quiet) {
+            Write-Host "[OK] $Label ya está traducido al español." -ForegroundColor Green
+        }
+        return
+    }
+
+    # Determinar fuente limpia (el archivo actual si es original, o su .orig si ya había un parche previo)
+    $sourcePath = ""
+    if ($currentHash -eq $ExpectedOrigSha256) {
+        if (-not (Test-Path $origBackup)) {
+            Copy-Item -Path $TargetPath -Destination $origBackup -Force
+        }
+        $sourcePath = $TargetPath
+    } elseif ((Test-Path $origBackup) -and ((Get-Sha256Upper -Path $origBackup) -eq $ExpectedOrigSha256)) {
+        $sourcePath = $origBackup
+    } else {
+        if (-not $Quiet) {
+            Write-Host "[AVISO] $Label no coincide con v1.3.0 conocido; se omite traducción por seguridad." -ForegroundColor Yellow
+        }
+        return
+    }
+
+    $bytes = [System.IO.File]::ReadAllBytes($sourcePath)
+    $ascii = [System.Text.Encoding]::ASCII
+
+    foreach ($entry in $Patches) {
+        $off    = [int]$entry[0]
+        $oldLen = [int]$entry[1]
+        $newStr = [string]$entry[2]
+        $immOff = [int]$entry[3]
+
+        $newBytes = $ascii.GetBytes($newStr)
+        if ($newBytes.Length -gt $oldLen) {
+            throw "$Label: texto demasiado largo en offset 0x$($off.ToString('X')): $($newBytes.Length) > $oldLen"
+        }
+        if ($bytes[$off + $oldLen] -ne 0) {
+            throw "$Label: terminador nulo faltante en offset 0x$($off.ToString('X'))"
+        }
+
+        for ($i = 0; $i -lt $oldLen; $i++) {
+            if ($i -lt $newBytes.Length) {
+                $bytes[$off + $i] = $newBytes[$i]
+            } else {
+                $bytes[$off + $i] = 0
+            }
+        }
+
+        if ($immOff -ge 0) {
+            if (($bytes[$immOff - 1] -ne 0x6A) -or ($bytes[$immOff] -ne $oldLen) -or ($bytes[$immOff + 1] -ne 0x68)) {
+                throw "$Label: instruccion push imm8 inesperada en offset 0x$($immOff.ToString('X'))"
+            }
+            if ($newBytes.Length -gt 127) {
+                throw "$Label: largo excede imm8 en offset 0x$($immOff.ToString('X'))"
+            }
+            $bytes[$immOff] = [byte]$newBytes.Length
+        }
+    }
+
+    $tmpPath = "$TargetPath.es.tmp"
+    [System.IO.File]::WriteAllBytes($tmpPath, $bytes)
+    $newHash = Get-Sha256Upper -Path $tmpPath
+
+    if ($newHash -ne $ExpectedPatchedSha256) {
+        Remove-Item -Path $tmpPath -Force -ErrorAction SilentlyContinue
+        throw "$Label: verificación de hash fallida tras parchear (obtenido: $newHash, esperado: $ExpectedPatchedSha256)."
+    }
+
+    Move-Item -Path $tmpPath -Destination $TargetPath -Force
     if (-not $Quiet) {
-        Write-Host "[AVISO] No se encontró $DllPath; omitiendo traducción de interfaz." -ForegroundColor Yellow
+        Write-Host "[OK] $Label traducido al español (backup en $([System.IO.Path]::GetFileName($origBackup)))." -ForegroundColor Green
     }
-    exit 0
 }
 
-$currentHash = Get-Sha256Upper -Path $DllPath
-if ($currentHash -eq $PatchedSha256) {
-    if (-not $Quiet) {
-        Write-Host "[OK] Interfaz de View Demo Helper ya está traducida al español." -ForegroundColor Green
-    }
-    exit 0
-}
-
-if ($currentHash -ne $OriginalSha256) {
-    if (-not $Quiet) {
-        Write-Host "[AVISO] view_demo_helper.dll no coincide con v1.3.0 conocido; se omite traducción por seguridad." -ForegroundColor Yellow
-    }
-    exit 0
-}
-
-# Guardar copia intacta original antes de parchear
-if (-not (Test-Path $OrigBackupPath)) {
-    Copy-Item -Path $DllPath -Destination $OrigBackupPath -Force
-}
-
-# Tabla verificada: @(OffsetStr, LargoBytesOriginal, TextoNuevoASCII, OffsetPushImm8_o_-1)
-$Patches = @(
+# Tabla verificada para view_demo_helper.dll (83 textos: panel Ctrl+Tab, F1, consola y carteles Windows)
+$DllPatches = @(
     # --- Panel principal de informacion (Ctrl+Tab / Shift+0) ---
     @(0x06cf70, 42, 'View Demo Helper 1.3.0 (F1 = Ayuda)', 0x1b976),
     @(0x06cf9c, 10, 'Resolucion', -1),
@@ -156,56 +227,20 @@ $Patches = @(
     @(0x06f268,  93, "- park3r (demos y pruebas previas al lanzamiento)`n", -1),
     @(0x06f2c8,  81, "- Dev-MS Team (API de plugmod para GSClient)`n", -1),
     @(0x06f320,  89, "- karaulov (sugerencias de usabilidad)`n`n", -1),
-    @(0x06f380, 150, "Atencion: NO usar junto con anticheats externos (GameGuard, WarGods, MyAC, UCP, etc.)`n", -1)
+    @(0x06f380, 150, "Atencion: NO usar junto con anticheats externos (GameGuard, WarGods, MyAC, UCP, etc.)`n", -1),
+
+    # --- Carteles de aviso/error de Windows (CP1251 -> ASCII) ---
+    @(0x06a304,   9, 'Atencion!', -1),
+    @(0x06a310,  28, 'Usa el comando viewdemo', -1),
+    @(0x06dc68,  49, "No se encontro 'vdh_updater.exe'`nCodigo error: %d", -1),
+    @(0x06dc9c,  23, 'Nueva version detectada', -1),
+    @(0x06dcb4,  26, 'Actualizar VDH ahora?', -1)
 )
 
-$bytes = [System.IO.File]::ReadAllBytes($DllPath)
-$ascii = [System.Text.Encoding]::ASCII
+# Tabla verificada para vdh_loader.asi (1 cartel de error de instalacion)
+$AsiPatches = @(
+    @(0x0006f0,  72, "No se encontro 'view_demo_helper.dll'.`nRevisa la instalacion.", -1)
+)
 
-foreach ($entry in $Patches) {
-    $off    = [int]$entry[0]
-    $oldLen = [int]$entry[1]
-    $newStr = [string]$entry[2]
-    $immOff = [int]$entry[3]
-
-    $newBytes = $ascii.GetBytes($newStr)
-    if ($newBytes.Length -gt $oldLen) {
-        throw "Texto demasiado largo en offset 0x$($off.ToString('X')): $($newBytes.Length) > $oldLen"
-    }
-    if ($bytes[$off + $oldLen] -ne 0) {
-        throw "Terminador nulo faltante en offset 0x$($off.ToString('X'))"
-    }
-
-    for ($i = 0; $i -lt $oldLen; $i++) {
-        if ($i -lt $newBytes.Length) {
-            $bytes[$off + $i] = $newBytes[$i]
-        } else {
-            $bytes[$off + $i] = 0
-        }
-    }
-
-    if ($immOff -ge 0) {
-        if (($bytes[$immOff - 1] -ne 0x6A) -or ($bytes[$immOff] -ne $oldLen) -or ($bytes[$immOff + 1] -ne 0x68)) {
-            throw "Instruccion push imm8 inesperada en offset 0x$($immOff.ToString('X'))"
-        }
-        if ($newBytes.Length -gt 127) {
-            throw "Largo excede imm8 en offset 0x$($immOff.ToString('X'))"
-        }
-        $bytes[$immOff] = [byte]$newBytes.Length
-    }
-}
-
-$tmpPath = "$DllPath.es.tmp"
-[System.IO.File]::WriteAllBytes($tmpPath, $bytes)
-$newHash = Get-Sha256Upper -Path $tmpPath
-
-if ($newHash -ne $PatchedSha256) {
-    Remove-Item -Path $tmpPath -Force -ErrorAction SilentlyContinue
-    throw "Verificacion de hash fallida tras parchear (obtenido: $newHash, esperado: $PatchedSha256). DLL original intacta."
-}
-
-Move-Item -Path $tmpPath -Destination $DllPath -Force
-
-if (-not $Quiet) {
-    Write-Host "[OK] Interfaz de View Demo Helper traducida al español (backup en view_demo_helper.dll.orig)." -ForegroundColor Green
-}
+Invoke-BinaryPatch -TargetPath $DllPath -ExpectedOrigSha256 $DllOrigSha256 -ExpectedPatchedSha256 $DllPatchedSha256 -Patches $DllPatches -Label "view_demo_helper.dll"
+Invoke-BinaryPatch -TargetPath $AsiPath -ExpectedOrigSha256 $AsiOrigSha256 -ExpectedPatchedSha256 $AsiPatchedSha256 -Patches $AsiPatches -Label "vdh_loader.asi"
