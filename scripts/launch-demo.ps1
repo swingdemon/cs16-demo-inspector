@@ -90,13 +90,10 @@ if (-not (Test-Path $VdhAsi)) {
     Write-Host "        Ejecutá '1-Instalar.bat' para reinstalar VDH." -ForegroundColor Yellow
 }
 
-# Asegurar steam_appid.txt (10) sin BOM para que NO redirija a tu Steam principal
-$AppIdFile = Join-Path $ClientDir "steam_appid.txt"
-[System.IO.File]::WriteAllText($AppIdFile, "10", [System.Text.Encoding]::ASCII)
+# Aplicar automáticamente config\vdh.cfg, config\demo_inspector.cfg y steam_appid.txt
+# (así cualquier cambio o git pull entra solo al abrir una demo)
+& (Join-Path $PSScriptRoot "apply-config.ps1") -Quiet
 
-if (-not (Test-Path $DemosDir)) {
-    New-Item -ItemType Directory -Path $DemosDir -Force | Out-Null
-}
 if (-not (Test-Path $CacheDir)) {
     New-Item -ItemType Directory -Path $CacheDir -Force | Out-Null
 }

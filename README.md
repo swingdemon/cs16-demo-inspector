@@ -117,7 +117,7 @@ Para una guía paso a paso sobre qué indicadores revisar al evaluar sospechosos
 ## Personalización
 
 - **Resolución y modo ventana:** Editá [`config/launcher.ini`](config/launcher.ini) (`ancho`, `alto`, `modo_ventana`, `proteger_registro`).
-- **Opciones de VDH / FastDL del servidor:** Editá [`config/vdh.cfg`](config/vdh.cfg) (por ejemplo para agregar `vdh_add_downloadurl` con el FastDL de tu servidor) y ejecutá **`3-ActualizarConfig.bat`**.
+- **Opciones de VDH / FastDL del servidor:** Editá [`config/vdh.cfg`](config/vdh.cfg) (por ejemplo para agregar `vdh_add_downloadurl` con el FastDL de tu servidor). **`2-VerDemo.bat` aplica tus cambios automáticamente** cada vez que abrís una demo.
 
 ---
 
@@ -126,8 +126,8 @@ Para una guía paso a paso sobre qué indicadores revisar al evaluar sospechosos
 - **El visor no abre o pide Steam:** Verificá que tu cliente de Steam esté abierto e iniciado con la cuenta que posee CS 1.6.
 - **Error de mapa o modelo faltante (`Model ... not found` / `Could not load file ...`):**
   - Por defecto están activados **`vdh_download_resources "1"`** (descarga automáticamente mapas, skins, cuchillos y sprites desde el FastDL del servidor grabado en la demo) y **`vdh_auto_replace_resources "1"`**.
-  - Si el servidor no tiene FastDL público o un modelo custom sigue faltando y vos ya jugaste en ese servidor desde Steam, ejecutá **`4-CopiarRecursosDeSteam.bat`**: copia en modo **solo lectura** únicamente mapas/modelos/sprites/sonidos desde `cstrike_downloads` de Steam hacia `client\cstrike_downloads` (nunca modifica Steam ni copia `.cfg`/`.dll`).
-  - También podés agregar una URL de FastDL extra con `vdh_add_downloadurl "https://..."` o reemplazar un modelo puntual con `vdh_replace_resource "models/ruta/custom.mdl" "models/v_knife.mdl"` en `config/vdh.cfg` y ejecutar `3-ActualizarConfig.bat`.
+  - Si el servidor no tiene FastDL público o un modelo custom sigue faltando y vos ya jugaste en ese servidor desde Steam, ejecutá **`3-CopiarRecursosDeSteam.bat`**: copia en modo **solo lectura** únicamente mapas/modelos/sprites/sonidos desde `cstrike_downloads` de Steam hacia `client\cstrike_downloads` (nunca modifica Steam ni copia `.cfg`/`.dll`).
+  - También podés agregar una URL de FastDL extra con `vdh_add_downloadurl "https://..."` o reemplazar un modelo puntual con `vdh_replace_resource "models/ruta/custom.mdl" "models/v_knife.mdl"` en `config/vdh.cfg` (se aplica solo al volver a abrir `2-VerDemo.bat`).
 - **No carga View Demo Helper (no funciona `F1` ni `Shift+1`):**
   - Verificá que tengas instalado **Microsoft Visual C++ 2015–2022 Redistributable (x86)** (el instalador lo ofrece automáticamente si detecta que falta `vcruntime140.dll`).
   - Confirmá que tu antivirus (Windows Defender) no haya puesto en cuarentena `client\vdh_loader.asi` o `client\cstrike\plugmod\view_demo_helper\view_demo_helper.dll`.
