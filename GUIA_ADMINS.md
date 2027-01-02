@@ -4,12 +4,16 @@ Esta guía resume el flujo recomendado para revisar demos POV (grabadas por el j
 
 ---
 
-## 1. Preparación antes de abrir la demo
+## 1. Preparación y escaneo rápido antes de abrir la demo
 
 1. Cerrá tu CS 1.6 principal y cualquier anticheat (WarGods, Fastcup, MyAC, etc.).
 2. Verificá que Steam esté abierto.
-3. Arrastrá el archivo `.dem` sobre **`2-VerDemo.bat`**.
-4. Si la demo te pide un mapa personalizado que ya tenés en tu CS 1.6 principal, podés copiar **solo ese `.bsp`** a `client\cstrike\maps\` (o configurar el FastDL de tu servidor en `config\vdh.cfg`).
+3. **(Recomendado) Escaneo previo offline:** Arrastrá el archivo `.dem` sobre **`2-EscanearDemo.bat`**.
+   - Descarga/actualiza automáticamente **UnrealDemoScanner**, escanea la demo sin abrir el juego y genera un `.cdb` con todos los momentos `[DETECTED]` / `[WARNING]` ya marcados.
+   - Al terminar, apretando **Enter** se abre directo en CS 1.6 con esas marcas ya cargadas (`comment` / `comment goto 1`).
+   - *Importante:* Si el escáner dice "sin detecciones", **no significa automáticamente que esté limpio** (cheats modernos o wallhacks limpios requieren revisión visual). Y si marca `[WARNING]`, revisalo siempre en el juego antes de sancionar.
+4. Si preferís abrir la demo directo sin escanear antes, arrastrá el `.dem` sobre **`2-VerDemo.bat`**.
+5. Si la demo te pide un mapa o modelo custom sin FastDL público, ejecutá **`3-CopiarRecursosDeSteam.bat`** (o agregá el FastDL de tu servidor en `config\vdh.user.cfg`).
 
 ---
 
@@ -72,4 +76,4 @@ En lugar de anotar minutos a mano en el bloc de notas, usá el sistema de coment
    comment print
    ```
 
-Cuando cierres el juego, **`2-VerDemo.bat` copiará automáticamente los archivos `.cdb` y `.txt` al lado del `.dem` original** para que puedas subir el reporte y el `.cdb` al canal de admins (así otro admin abre la misma demo con `2-VerDemo.bat` y ya tiene cargadas todas tus marcas listas para saltar con `comment goto`).
+Cuando cierres el juego, **`2-VerDemo.bat` copiará automáticamente los archivos `.cdb` y `.txt` al lado del `.dem` original** y te ofrecerá **generar y copiar un reporte formateado para Discord al portapapeles** (con mapa, SHA-256, alertas del escáner y tus marcas `comment`, guardado también en `*_reporte_discord.txt`). Solo pegás con **`Ctrl + V`** en el canal de admins (y si compartís el `.cdb`, otro admin abre la misma demo y ya tiene todas tus marcas cargadas para saltar con `comment goto`).

@@ -378,3 +378,21 @@ try {
         }
     }
 }
+
+# 7. Si la demo tiene comentarios (.txt/.cdb) o reporte del escáner, ofrecer exportar reporte para Discord
+if (-not [string]::IsNullOrWhiteSpace($OriginalDemoFull) -and (Test-Path -LiteralPath $OriginalDemoFull)) {
+    $origDir  = [System.IO.Path]::GetDirectoryName($OriginalDemoFull)
+    $origStem = [System.IO.Path]::GetFileNameWithoutExtension($OriginalDemoFull)
+    $hasTxt   = Test-Path -LiteralPath (Join-Path $origDir ($origStem + ".txt"))
+    $hasCdb   = Test-Path -LiteralPath (Join-Path $origDir ($origStem + ".cdb"))
+    $hasUds   = Test-Path -LiteralPath (Join-Path $origDir ($origStem + "_escaner_uds.txt"))
+
+    $exportScript = Join-Path $PSScriptRoot "export-report.ps1"
+    if (($hasTxt -or $hasCdb -or $hasUds) -and (Test-Path $exportScript)) {
+        Write-Host ""
+        $repAnswer = Read-Host "¿Querés generar y copiar el reporte para Discord al portapapeles? (S/n)"
+        if ($repAnswer -notin @("n", "N", "no", "NO")) {
+            & $exportScript -DemoPath $OriginalDemoFull
+        }
+    }
+}

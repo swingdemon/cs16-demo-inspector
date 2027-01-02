@@ -39,17 +39,26 @@ Kit portable para admins de Counter-Strike 1.6 que permite **revisar demos (`.de
 
 ---
 
-## Cómo ver una demo en 2 segundos
+## Cómo revisar una demo en 2 pasos (flujo recomendado)
 
 Asegurate de tener **Steam abierto** y tu CS 1.6 principal + WarGods/anticheats **cerrados**.
 
-Tenés **3 formas** de abrir una demo:
+### Paso 1 (opcional pero recomendado): Escaneo automático offline
+Arrastrá cualquier `.dem` (o `.zip` con un `.dem`) encima de **`2-EscanearDemo.bat`** (o hacé doble clic para elegirla):
+1. **Se mantiene actualizado solo:** verifica en GitHub Releases la última versión de **[UnrealDemoScanner](https://github.com/UnrealKaraulov/UnrealDemoScanner)** y la descarga/actualiza automáticamente en `tools\uds\`.
+2. **Escanea sin abrir el juego** ni instalar plugins en tu servidor (0 carga para servidores de 32 slots).
+3. Muestra un **resumen en español** con las detecciones (`[DETECTED]`) y advertencias (`[WARNING]`) y genera automáticamente un archivo **`.cdb`** con todos los tiempos marcados.
+4. Al terminar te pregunta si querés **abrir esa demo en CS 1.6 con un Enter**: las marcas del escáner ya aparecen cargadas dentro de View Demo Helper listas para saltar con `comment goto 1`, `comment goto 2`, etc.
 
-1. **Arrastrar y soltar (la más rápida):** Arrastrá cualquier archivo `.dem` desde tu PC y soltalo encima de **`2-VerDemo.bat`**.
-2. **Selector de archivos:** Hacé doble clic en **`2-VerDemo.bat`** y elegí el `.dem` desde la ventana de Windows.
-3. **Pegar con `Ctrl + V`:** Abrí **`2-VerDemo.bat`**, cancelá el selector para abrir el visor vacío, copiá cualquier `.dem` en el Explorador de Windows (`Ctrl + C`) y apretá **`Ctrl + V`** dentro del juego.
+### Paso 2: Revisión visual en CS 1.6 (`2-VerDemo.bat`)
+Si preferís ir directo al visor sin escanear antes, tenés **3 formas**:
 
-> **Extra para equipos de admins:** Si dejás marcas/comentarios con `comment new "motivo"` y exportás con `comment print`, al cerrar el juego el lanzador copia automáticamente el `.cdb` y el `.txt` **al lado de tu `.dem` original** para que puedas compartir el reporte enseguida.
+1. **Arrastrar y soltar (la más rápida):** Arrastrá cualquier `.dem` encima de **`2-VerDemo.bat`**.
+2. **Selector de archivos:** Hacé doble clic en **`2-VerDemo.bat`** y elegí el `.dem` desde Windows.
+3. **Pegar con `Ctrl + V`:** Abrí **`2-VerDemo.bat`**, cancelá el selector para abrir el visor vacío, copiá cualquier `.dem` en el Explorador (`Ctrl + C`) y apretá **`Ctrl + V`** dentro del juego.
+
+### Reporte automático listo para pegar en Discord
+Si la demo tiene alertas de **UnrealDemoScanner** o marcas creadas con `comment new` / `comment print`, al cerrar el visor (o al terminar el escaneo) se ofrece **generar y copiar automáticamente al portapapeles un reporte en Markdown para Discord** (con mapa, tamaño, SHA-256, detecciones y marcas de tiempo) y guardarlo como `*_reporte_discord.txt` al lado del `.dem`. Solo pegás con **`Ctrl + V`** en tu canal de admins.
 
 ---
 
@@ -148,5 +157,6 @@ Para una guía paso a paso sobre qué indicadores revisar al evaluar sospechosos
 ## Créditos
 
 - [View Demo Helper](https://github.com/radiusr16/view_demo_helper) por **Radius** (y agradecimientos a Garey, park3r, Dev-MS Team y karaulov).
+- [UnrealDemoScanner](https://github.com/UnrealKaraulov/UnrealDemoScanner) por **karaulov** (escaneo offline de demos y exportación `.cdb`).
 - [innoextract](https://github.com/dscharrer/innoextract) por **Daniel Scharrer**.
 - **SteamCMD** y **Counter-Strike 1.6 (`steam_legacy`)** por **Valve Corporation**.

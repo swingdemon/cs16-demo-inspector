@@ -311,10 +311,11 @@ Write-Host "==================================================================" 
 Write-Host "  ¡INSTALACIÓN COMPLETA!" -ForegroundColor Green
 Write-Host "==================================================================" -ForegroundColor Green
 Write-Host ""
-Write-Host "  Cómo ver una demo:" -ForegroundColor White
+Write-Host "  Cómo revisar una demo:" -ForegroundColor White
 Write-Host "   1) Abrí Steam en tu PC (asegurate de estar conectado)." -ForegroundColor White
-Write-Host "   2) Arrastrá cualquier archivo .dem encima de '2-VerDemo.bat'" -ForegroundColor Yellow
-Write-Host "      (o hacé doble clic en '2-VerDemo.bat' para elegir la demo)." -ForegroundColor White
+Write-Host "   2) (Recomendado) Arrastrá una .dem sobre '2-EscanearDemo.bat' para" -ForegroundColor Yellow
+Write-Host "      escanearla primero con UnrealDemoScanner y abrirla con marcas .cdb." -ForegroundColor White
+Write-Host "      O arrastrala directo sobre '2-VerDemo.bat' para ir directo al juego." -ForegroundColor White
 Write-Host "   3) Dentro de la demo, tocá F1 para ver la ayuda o escribí" -ForegroundColor White
 Write-Host "      'ayuda_vdh' en consola para ver el machete en español." -ForegroundColor White
 Write-Host ""
