@@ -34,7 +34,7 @@ $DllPath = Join-Path $VdhDir "view_demo_helper.dll"
 $AsiPath = Join-Path $ClientDir "vdh_loader.asi"
 
 $DllOrigSha256    = "5C9C13146F01165899E5FBA8552DFCAFDEE334B015FFADB7117E3FC8672E0299"
-$DllPatchedSha256 = "E4CB16801BE79FCC2FD0B765673DF9A63307B9FD824C37B396359108D5725316"
+$DllPatchedSha256 = "B000C67E405A9E7C7CEE34B5251C78D597559AF575369DE79CBF645B95F792FA"
 
 $AsiOrigSha256    = "83BD173CE41261944DB9C3388E8870CF262A5B55CF31A8C233007A2349243AF3"
 $AsiPatchedSha256 = "84DA59999D903C0B7A41E6B130C025416B4FC6F8B4A9FF62F693B995E0284F44"
@@ -260,18 +260,36 @@ function Invoke-BinaryPatch {
     @{ Off = 0x06dcb4; Len =  26; Text = 'Actualizar VDH ahora?'; Imm = -1 }
 )
 
-# Parche de codigo verificado para view_demo_helper.dll v1.3.0 (CommentManager::Init @ VA 0x10023754):
-# En GoldSrc DemoPlayer::LoadGame(), m_Server->LoadDemo() se ejecuta ANTES de copiar el nombre
-# a m_DemoFileName. VDH v1.3.0 hookea LoadDemo (0x100217a0) y llama a CommentManager::Init()
-# invocando g_pDemoPlayer->GetFileName() (+0x9c), que todavia devuelve "" (1a demo) o la demo
-# anterior, haciendo que COM_ExpandFilename copie basura de stack ('9', '@', etc.).
-# Reemplazamos esos 10 bytes (sin tocar relocations) para leer directamente el parametro
-# char* filename ([ebp+0xc]) del propio hook LoadDemo recorriendo la cadena ebp (3 niveles).
+# Parches de codigo verificados para view_demo_helper.dll v1.3.0 (CommentManager::Init):
+# 1) VA 0x10023754 (raw 0x022B54): En GoldSrc DemoPlayer::LoadGame(), m_Server->LoadDemo()
+#    corre ANTES de copiar el nombre a m_DemoFileName. VDH v1.3.0 llamaba a GetFileName()
+#    (+0x9c) que devolvia "" o la demo anterior. Leemos directo char* filename ([ebp+0xc])
+#    del hook LoadDemo recorriendo la cadena ebp (sin tocar relocations).
+# 2) VA 0x1002382E / 0x100238BE / 0x100238CE: VDH v1.3.0 concatenaba dir(full_path) + "\"
+#    + strip_ext(demo_name), duplicando la ruta completa con Ctrl+V o subcarpetas
+#    (ej. "C:\...\C:\...\demo.txt"). Aplicamos StripExt directo sobre full_path expandido
+#    por COM_ExpandFilename y lo movemos a txt_path/cdb_path (funciona con 2-VerDemo.bat,
+#    Ctrl+V y subcarpetas por igual, sin tocar relocations y manteniendo estado SEH limpio).
 [hashtable[]]$DllCodePatches = @(
     @{
         Off         = 0x022B54
         Expected    = [byte[]]@(0x8B, 0x01, 0xFF, 0x90, 0x9C, 0x00, 0x00, 0x00, 0x8B, 0xD0)
         Replacement = [byte[]]@(0x8B, 0x45, 0x00, 0x8B, 0x00, 0x8B, 0x50, 0x0C, 0x90, 0x90)
+    },
+    @{
+        Off         = 0x022C2E
+        Expected    = [byte[]]@(0x8D, 0x45, 0xD8, 0x33, 0xD2, 0x8B, 0xC8, 0x50, 0xE8, 0x25, 0x24, 0x01, 0x00)
+        Replacement = [byte[]]@(0x8D, 0x4D, 0xD8, 0xE8, 0x5A, 0x25, 0x01, 0x00, 0x8D, 0x75, 0xD8, 0xEB, 0x35)
+    },
+    @{
+        Off         = 0x022CBE
+        Expected    = [byte[]]@(0xC6, 0x45, 0xFC, 0x03)
+        Replacement = [byte[]]@(0xC6, 0x45, 0xFC, 0x01)
+    },
+    @{
+        Off         = 0x022CCE
+        Expected    = [byte[]]@(0x8B, 0x45, 0xBC)
+        Replacement = [byte[]]@(0xEB, 0x38, 0x90)
     }
 )
 
