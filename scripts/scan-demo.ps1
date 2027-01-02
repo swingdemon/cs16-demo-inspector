@@ -248,6 +248,14 @@ if (Test-Path -LiteralPath $UdsCdbPath) {
     if ((-not $hadPrevCdb) -or ($newWriteTime -gt $prevCdbWriteTime)) {
         $cdbUpdated = $true
     }
+    # Reparar/normalizar el .cdb de UDS (corrige bug Seek(0)+ForceFlushScanResults y límite de 128 marcas de VDH)
+    $repairCdbScript = Join-Path $PSScriptRoot "repair-cdb.ps1"
+    if (Test-Path $repairCdbScript) {
+        & $repairCdbScript -CdbPath $UdsCdbPath
+        if (-not (Test-Path -LiteralPath $UdsCdbPath)) {
+            $cdbUpdated = $false
+        }
+    }
 }
 
 # 3. Parsear y mostrar resumen claro en español

@@ -222,12 +222,18 @@ if (-not [string]::IsNullOrWhiteSpace($DemoPath)) {
             }
         }
 
-        # Si existe un archivo de comentarios .cdb junto a la demo original, copiarlo también
+        # Si existe un archivo de comentarios .cdb junto a la demo original, validarlo/repararlo y copiarlo también
         $origCdb = [System.IO.Path]::ChangeExtension($OriginalDemoFull, ".cdb")
         $copyCdb = [System.IO.Path]::ChangeExtension($CopiedDemoFull, ".cdb")
         if (Test-Path -LiteralPath $origCdb) {
-            Copy-Item -LiteralPath $origCdb -Destination $copyCdb -Force
-            Write-Host "[OK] Comentarios previos (.cdb) cargados junto con la demo." -ForegroundColor Green
+            $repairCdbScript = Join-Path $PSScriptRoot "repair-cdb.ps1"
+            if (Test-Path $repairCdbScript) {
+                & $repairCdbScript -CdbPath $origCdb
+            }
+            if (Test-Path -LiteralPath $origCdb) {
+                Copy-Item -LiteralPath $origCdb -Destination $copyCdb -Force
+                Write-Host "[OK] Comentarios previos (.cdb) cargados junto con la demo." -ForegroundColor Green
+            }
         }
     }
 
