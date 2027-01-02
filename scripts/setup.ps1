@@ -21,7 +21,11 @@ param(
 )
 
 $ErrorActionPreference = "Stop"
-[Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+try {
+    [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
+} catch {
+    [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+}
 
 $RepoRoot = (Resolve-Path (Join-Path $PSScriptRoot "..")).Path
 $ToolsDir = Join-Path $RepoRoot "tools"
@@ -37,7 +41,8 @@ $SteamCmdUrls = @(
 $InnoExtractUrl = "https://github.com/dscharrer/innoextract/releases/download/1.9/innoextract-1.9-windows.zip"
 $InnoExtractExpectedSha256 = "6989342C9B026A00A72A38F23B62A8E6A22CC5DE69805CF47D68AC2FEC993065"
 
-$VdhSetupUrl = "https://raw.githubusercontent.com/radiusr16/view_demo_helper/master/vdh_setup.exe"
+# Commit exacto del tag v1.3.0 en radiusr16/view_demo_helper para evitar desfase con la traduccion
+$VdhSetupUrl = "https://raw.githubusercontent.com/radiusr16/view_demo_helper/6fb8bb003933c65cb9f0c3625cedeff6fb797d3a/vdh_setup.exe"
 $VdhExpectedSha256 = "1DC17C03DDC39196422F5405D0D48FFDAB68F78DBACC8AC1E50B6F022BAB38FA"
 
 function Write-Banner {
@@ -131,6 +136,8 @@ if ($RunSteamCmd) {
             Write-Host "[ERROR] steamcmd.exe no se encontró tras descomprimir." -ForegroundColor Red
             exit 1
         }
+        Write-Host "  Inicializando actualización inicial de SteamCMD..." -ForegroundColor Gray
+        & $SteamCmdExe "+quit" | Out-Null
         Write-Host "  [OK] SteamCMD listo en $SteamCmdDir" -ForegroundColor Green
     } else {
         Write-Host "  [OK] SteamCMD ya está instalado en $SteamCmdDir" -ForegroundColor Green
@@ -263,8 +270,22 @@ Write-Host "       - client\cstrike\sound\vdh_null.mp3" -ForegroundColor Gray
 # Verificar Visual C++ 2015-2022 Redistributable (x86) necesario para view_demo_helper.dll
 $SysWow64 = Join-Path $env:WINDIR "SysWOW64"
 $Sys32 = Join-Path $env:WINDIR "System32"
-$HasVcRuntime = (Test-Path (Join-Path $SysWow64 "vcruntime140.dll")) -or
-                ((Test-Path (Join-Path $Sys32 "vcruntime140.dll")) -and (-not [Environment]::Is64BitOperatingSystem))
+$HasVcDll = (Test-Path (Join-Path $SysWow64 "vcruntime140.dll")) -or
+            ((Test-Path (Join-Path $Sys32 "vcruntime140.dll")) -and (-not [Environment]::Is64BitOperatingSystem))
+$HasVcReg = $false
+foreach ($vcReg in @(
+    "HKLM:\SOFTWARE\WOW6432Node\Microsoft\VisualStudio\14.0\VC\Runtimes\x86",
+    "HKLM:\SOFTWARE\Microsoft\VisualStudio\14.0\VC\Runtimes\x86"
+)) {
+    if (Test-Path $vcReg) {
+        $vcProps = Get-ItemProperty -Path $vcReg -ErrorAction SilentlyContinue
+        if ($vcProps -and ($vcProps.Installed -eq 1) -and ($vcProps.Major -ge 14) -and ($vcProps.Minor -ge 20)) {
+            $HasVcReg = $true
+            break
+        }
+    }
+}
+$HasVcRuntime = $HasVcDll -and $HasVcReg
 
 if (-not $HasVcRuntime -and (Test-Path $VcRedistCache)) {
     Write-Host ""

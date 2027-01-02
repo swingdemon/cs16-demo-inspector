@@ -4,6 +4,9 @@ client/
 # Herramientas descargadas y caches temporales (SteamCMD, innoextract, vdh_setup, backups .reg)
 tools/
 
+# Overrides locales del admin (ej. FastDL propio que no se pisa al hacer git pull)
+config/vdh.user.cfg
+
 # Demos y bases de comentarios locales
 *.dem
 *.cdb

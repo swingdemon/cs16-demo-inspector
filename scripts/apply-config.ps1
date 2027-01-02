@@ -41,11 +41,18 @@ if (-not (Test-Path $DemosDir)) {
     New-Item -ItemType Directory -Path $DemosDir -Force | Out-Null
 }
 
-# 1. Copiar vdh.cfg (con comentarios y opciones en español)
+# 1. Copiar vdh.cfg (con comentarios y opciones en español) + opcional vdh.user.cfg local
 $SrcVdhCfg = Join-Path $ConfigDir "vdh.cfg"
+$UserVdhCfg = Join-Path $ConfigDir "vdh.user.cfg"
 $DstVdhCfg = Join-Path $VdhDir "vdh.cfg"
 if (Test-Path $SrcVdhCfg) {
     Copy-Item -Path $SrcVdhCfg -Destination $DstVdhCfg -Force
+    if (Test-Path $UserVdhCfg) {
+        $userContent = Get-Content -Path $UserVdhCfg -Raw -Encoding UTF8
+        if (-not [string]::IsNullOrWhiteSpace($userContent)) {
+            Add-Content -Path $DstVdhCfg -Value "`r`n// --- Overrides locales (config/vdh.user.cfg) ---`r`n$userContent" -Encoding ASCII
+        }
+    }
     if (-not $Quiet) { Write-Host "[OK] vdh.cfg aplicado en: $DstVdhCfg" -ForegroundColor Green }
 } elseif (-not $Quiet) {
     Write-Host "[AVISO] No se encontró $SrcVdhCfg" -ForegroundColor Yellow

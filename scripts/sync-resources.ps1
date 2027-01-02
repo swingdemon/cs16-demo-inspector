@@ -67,8 +67,20 @@ function Find-SteamHalfLifeDir {
         }
     }
 
-    if ($candidates.Count -gt 0) {
+    if ($candidates.Count -eq 1) {
         return $candidates[0]
+    }
+    if ($candidates.Count -gt 1) {
+        $bestDir = $candidates[0]
+        $bestCount = -1
+        foreach ($cand in $candidates) {
+            $cnt = (Get-ChildItem -Path (Join-Path $cand "cstrike_downloads") -Recurse -File -ErrorAction SilentlyContinue | Measure-Object).Count
+            if ($cnt -gt $bestCount) {
+                $bestCount = $cnt
+                $bestDir = $cand
+            }
+        }
+        return $bestDir
     }
     return ""
 }
