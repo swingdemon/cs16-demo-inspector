@@ -22,7 +22,9 @@ $CacheDir = Join-Path $RepoRoot "tools\cache"
 
 $HlExe = Join-Path $ClientDir "hl.exe"
 $VdhAsi = Join-Path $ClientDir "vdh_loader.asi"
-$DemosDir = Join-Path $ClientDir "cstrike\demos"
+# Staged directo en client\cstrike\ (NO subcarpeta demos\) porque VDH v1.3.0 duplica
+# la subcarpeta al armar rutas de .cdb/.txt ("demos\demos/...") y hace fallar comment print.
+$CstrikeDir = Join-Path $ClientDir "cstrike"
 $LauncherIni = Join-Path $ConfigDir "launcher.ini"
 
 function Read-LauncherConfig {
@@ -205,9 +207,9 @@ if (-not [string]::IsNullOrWhiteSpace($DemoPath)) {
     }
     $OriginalDemoFull = (Resolve-Path -LiteralPath $DemoPath).Path
     $safeName = Get-SafeDemoName -OriginalFileName ([System.IO.Path]::GetFileName($OriginalDemoFull))
-    $CopiedDemoFull = Join-Path $DemosDir $safeName
+    $CopiedDemoFull = Join-Path $CstrikeDir $safeName
 
-    # Copiar .dem si no es exactamente el mismo archivo ya dentro de client\cstrike\demos
+    # Copiar .dem si no es exactamente el mismo archivo ya dentro de client\cstrike
     if (-not $OriginalDemoFull.Equals($CopiedDemoFull, [System.StringComparison]::OrdinalIgnoreCase)) {
         $IsTemporaryCopy = $true
         Copy-Item -LiteralPath $OriginalDemoFull -Destination $CopiedDemoFull -Force
@@ -229,7 +231,7 @@ if (-not [string]::IsNullOrWhiteSpace($DemoPath)) {
         }
     }
 
-    $RelativeDemoArg = "demos/$safeName"
+    $RelativeDemoArg = $safeName
     Write-Host "[OK] Demo preparada: $safeName" -ForegroundColor Green
 } else {
     Write-Host "[INFO] Abriendo visor sin demo inicial." -ForegroundColor Cyan
