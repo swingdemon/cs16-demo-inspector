@@ -3,13 +3,17 @@
 .SYNOPSIS
     Traduce al español el 100% de View Demo Helper v1.3.0
     (panel Ctrl+Tab, ventana de ayuda F1, mensajes de consola y carteles de Windows
-    tanto de view_demo_helper.dll como de vdh_loader.asi) de forma segura y reversible.
+    tanto de view_demo_helper.dll como de vdh_loader.asi) y corrige el bug upstream
+    de CommentManager::Init en v1.3.0 de forma segura y reversible.
 
 .DESCRIPTION
     - Verifica el hash SHA-256 exacto de los binarios originales de v1.3.0.
     - Guarda copias intactas (*.orig) y permite re-parchear desde ellas al actualizar.
-    - Parchea en el lugar solo textos (siempre <= largo original en bytes) y los
-      13 bytes de longitud inmediata (push imm8) verificados en el binario.
+    - Parchea en el lugar textos (siempre <= largo original en bytes), los 13 bytes
+      de longitud inmediata (push imm8) y un parche de 10 bytes en CommentManager::Init
+      que corrige un bug de VDH v1.3.0 donde GetFileName() devolvía un nombre vacío o
+      desfasado (haciendo que 'comment new' y 'comment print' crearan archivos como '9'
+      o fallaran al guardar .cdb/.txt junto a la demo).
     - Verifica el hash SHA-256 resultante antes de reemplazar cada binario.
     - Usá -Restore para restaurar ambos binarios originales cuando quieras.
 #>
@@ -30,7 +34,7 @@ $DllPath = Join-Path $VdhDir "view_demo_helper.dll"
 $AsiPath = Join-Path $ClientDir "vdh_loader.asi"
 
 $DllOrigSha256    = "5C9C13146F01165899E5FBA8552DFCAFDEE334B015FFADB7117E3FC8672E0299"
-$DllPatchedSha256 = "0FA0ADE701575FDEF48A8965E44E65A0E3FF1860A8C964DBD4218302A35D3C98"
+$DllPatchedSha256 = "E4CB16801BE79FCC2FD0B765673DF9A63307B9FD824C37B396359108D5725316"
 
 $AsiOrigSha256    = "83BD173CE41261944DB9C3388E8870CF262A5B55CF31A8C233007A2349243AF3"
 $AsiPatchedSha256 = "84DA59999D903C0B7A41E6B130C025416B4FC6F8B4A9FF62F693B995E0284F44"
@@ -46,6 +50,7 @@ function Invoke-BinaryPatch {
         [string]$ExpectedOrigSha256,
         [string]$ExpectedPatchedSha256,
         [hashtable[]]$Patches,
+        [hashtable[]]$CodePatches = @(),
         [string]$Label
     )
 
@@ -63,7 +68,7 @@ function Invoke-BinaryPatch {
 
     if (-not (Test-Path $TargetPath)) {
         if (-not $Quiet) {
-            Write-Host "[AVISO] No se encontró $TargetPath; se omite traducción de $Label." -ForegroundColor Yellow
+            Write-Host "[AVISO] No se encontró $TargetPath; se omite parche de $Label." -ForegroundColor Yellow
         }
         return
     }
@@ -71,7 +76,7 @@ function Invoke-BinaryPatch {
     $currentHash = Get-Sha256Upper -Path $TargetPath
     if ($currentHash -eq $ExpectedPatchedSha256) {
         if (-not $Quiet) {
-            Write-Host "[OK] $Label ya está traducido al español." -ForegroundColor Green
+            Write-Host "[OK] $Label ya está parcheado y traducido al español." -ForegroundColor Green
         }
         return
     }
@@ -87,7 +92,7 @@ function Invoke-BinaryPatch {
         $sourcePath = $origBackup
     } else {
         if (-not $Quiet) {
-            Write-Host "[AVISO] $Label no coincide con v1.3.0 conocido; se omite traducción por seguridad." -ForegroundColor Yellow
+            Write-Host "[AVISO] $Label no coincide con v1.3.0 conocido; se omite parche por seguridad." -ForegroundColor Yellow
         }
         return
     }
@@ -128,6 +133,24 @@ function Invoke-BinaryPatch {
         }
     }
 
+    foreach ($code in $CodePatches) {
+        $off = [int]$code.Off
+        [byte[]]$expected = $code.Expected
+        [byte[]]$replacement = $code.Replacement
+
+        if ($expected.Length -ne $replacement.Length) {
+            throw "${Label}: parche de codigo con largo inconsistente en offset 0x$($off.ToString('X'))"
+        }
+        for ($i = 0; $i -lt $expected.Length; $i++) {
+            if ($bytes[$off + $i] -ne $expected[$i]) {
+                throw "${Label}: bytes originales inesperados en offset 0x$(($off + $i).ToString('X'))"
+            }
+        }
+        for ($i = 0; $i -lt $replacement.Length; $i++) {
+            $bytes[$off + $i] = $replacement[$i]
+        }
+    }
+
     $tmpPath = "$TargetPath.es.tmp"
     [System.IO.File]::WriteAllBytes($tmpPath, $bytes)
     $newHash = Get-Sha256Upper -Path $tmpPath
@@ -139,7 +162,7 @@ function Invoke-BinaryPatch {
 
     Move-Item -Path $tmpPath -Destination $TargetPath -Force
     if (-not $Quiet) {
-        Write-Host "[OK] $Label traducido al español (backup en $([System.IO.Path]::GetFileName($origBackup)))." -ForegroundColor Green
+        Write-Host "[OK] $Label parcheado y traducido al español (backup en $([System.IO.Path]::GetFileName($origBackup)))." -ForegroundColor Green
     }
 }
 
@@ -237,10 +260,25 @@ function Invoke-BinaryPatch {
     @{ Off = 0x06dcb4; Len =  26; Text = 'Actualizar VDH ahora?'; Imm = -1 }
 )
 
+# Parche de codigo verificado para view_demo_helper.dll v1.3.0 (CommentManager::Init @ VA 0x10023754):
+# En GoldSrc DemoPlayer::LoadGame(), m_Server->LoadDemo() se ejecuta ANTES de copiar el nombre
+# a m_DemoFileName. VDH v1.3.0 hookea LoadDemo (0x100217a0) y llama a CommentManager::Init()
+# invocando g_pDemoPlayer->GetFileName() (+0x9c), que todavia devuelve "" (1a demo) o la demo
+# anterior, haciendo que COM_ExpandFilename copie basura de stack ('9', '@', etc.).
+# Reemplazamos esos 10 bytes (sin tocar relocations) para leer directamente el parametro
+# char* filename ([ebp+0xc]) del propio hook LoadDemo recorriendo la cadena ebp (3 niveles).
+[hashtable[]]$DllCodePatches = @(
+    @{
+        Off         = 0x022B54
+        Expected    = [byte[]]@(0x8B, 0x01, 0xFF, 0x90, 0x9C, 0x00, 0x00, 0x00, 0x8B, 0xD0)
+        Replacement = [byte[]]@(0x8B, 0x45, 0x00, 0x8B, 0x00, 0x8B, 0x50, 0x0C, 0x90, 0x90)
+    }
+)
+
 # Tabla verificada para vdh_loader.asi (1 cartel de error de instalacion)
 [hashtable[]]$AsiPatches = @(
     @{ Off = 0x0006f0; Len = 72; Text = "No se encontro 'view_demo_helper.dll'.`nRevisa la instalacion."; Imm = -1 }
 )
 
-Invoke-BinaryPatch -TargetPath $DllPath -ExpectedOrigSha256 $DllOrigSha256 -ExpectedPatchedSha256 $DllPatchedSha256 -Patches $DllPatches -Label "view_demo_helper.dll"
+Invoke-BinaryPatch -TargetPath $DllPath -ExpectedOrigSha256 $DllOrigSha256 -ExpectedPatchedSha256 $DllPatchedSha256 -Patches $DllPatches -CodePatches $DllCodePatches -Label "view_demo_helper.dll"
 Invoke-BinaryPatch -TargetPath $AsiPath -ExpectedOrigSha256 $AsiOrigSha256 -ExpectedPatchedSha256 $AsiPatchedSha256 -Patches $AsiPatches -Label "vdh_loader.asi"
